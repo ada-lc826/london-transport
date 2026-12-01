@@ -11,6 +11,7 @@
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as WorldRouteImport } from './routes/world'
 import { Route as ScreenRouteImport } from './routes/screen'
+import { Route as PresentRouteImport } from './routes/present'
 import { Route as NoopRouteImport } from './routes/noop'
 import { Route as ControlRouteImport } from './routes/control'
 import { Route as BusRouteImport } from './routes/bus'
@@ -24,6 +25,11 @@ const WorldRoute = WorldRouteImport.update({
 const ScreenRoute = ScreenRouteImport.update({
   id: '/screen',
   path: '/screen',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const PresentRoute = PresentRouteImport.update({
+  id: '/present',
+  path: '/present',
   getParentRoute: () => rootRouteImport,
 } as any)
 const NoopRoute = NoopRouteImport.update({
@@ -52,6 +58,7 @@ export interface FileRoutesByFullPath {
   '/bus': typeof BusRoute
   '/control': typeof ControlRoute
   '/noop': typeof NoopRoute
+  '/present': typeof PresentRoute
   '/screen': typeof ScreenRoute
   '/world': typeof WorldRoute
 }
@@ -60,6 +67,7 @@ export interface FileRoutesByTo {
   '/bus': typeof BusRoute
   '/control': typeof ControlRoute
   '/noop': typeof NoopRoute
+  '/present': typeof PresentRoute
   '/screen': typeof ScreenRoute
   '/world': typeof WorldRoute
 }
@@ -69,15 +77,31 @@ export interface FileRoutesById {
   '/bus': typeof BusRoute
   '/control': typeof ControlRoute
   '/noop': typeof NoopRoute
+  '/present': typeof PresentRoute
   '/screen': typeof ScreenRoute
   '/world': typeof WorldRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
-  fullPaths: '/' | '/bus' | '/control' | '/noop' | '/screen' | '/world'
+  fullPaths:
+    | '/'
+    | '/bus'
+    | '/control'
+    | '/noop'
+    | '/present'
+    | '/screen'
+    | '/world'
   fileRoutesByTo: FileRoutesByTo
-  to: '/' | '/bus' | '/control' | '/noop' | '/screen' | '/world'
-  id: '__root__' | '/' | '/bus' | '/control' | '/noop' | '/screen' | '/world'
+  to: '/' | '/bus' | '/control' | '/noop' | '/present' | '/screen' | '/world'
+  id:
+    | '__root__'
+    | '/'
+    | '/bus'
+    | '/control'
+    | '/noop'
+    | '/present'
+    | '/screen'
+    | '/world'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -85,6 +109,7 @@ export interface RootRouteChildren {
   BusRoute: typeof BusRoute
   ControlRoute: typeof ControlRoute
   NoopRoute: typeof NoopRoute
+  PresentRoute: typeof PresentRoute
   ScreenRoute: typeof ScreenRoute
   WorldRoute: typeof WorldRoute
 }
@@ -103,6 +128,13 @@ declare module '@tanstack/react-router' {
       path: '/screen'
       fullPath: '/screen'
       preLoaderRoute: typeof ScreenRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/present': {
+      id: '/present'
+      path: '/present'
+      fullPath: '/present'
+      preLoaderRoute: typeof PresentRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/noop': {
@@ -141,6 +173,7 @@ const rootRouteChildren: RootRouteChildren = {
   BusRoute: BusRoute,
   ControlRoute: ControlRoute,
   NoopRoute: NoopRoute,
+  PresentRoute: PresentRoute,
   ScreenRoute: ScreenRoute,
   WorldRoute: WorldRoute,
 }
