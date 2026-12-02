@@ -109,6 +109,13 @@ function HomePage() {
                 <h1 className="text-lg font-semibold tracking-tight md:text-xl">
                     Mind the Step · DO Playground
                 </h1>
+                <a
+                    href={withBase('/present')}
+                    title="The wall on one screen, in two halves, driven by the keyboard"
+                    className="mr-2 ml-auto rounded-md bg-[var(--primary)] px-3 py-1.5 text-sm font-medium text-[var(--primary-foreground)]"
+                >
+                    Presentation mode
+                </a>
                 <button
                     type="button"
                     onClick={() => setTheme(isDark ? 'light' : 'dark')}

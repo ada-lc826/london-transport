@@ -4,9 +4,10 @@ import { useEffect } from 'react';
 import { screenEngine } from '../lib/realtime/engines/screen-engine';
 import { useScreenStore } from '../lib/realtime/stores/screen-store';
 import { SceneHost } from '../scenes/registry';
+import { Bezels } from '../wall/bezels';
 import { DebugOverlay } from '../wall/debug-overlay';
-import { resolveLayout, wallRect, wallSize } from '../wall/layout';
-import { useWallStage, WallStage } from '../wall/stage';
+import { resolveLayout, wallRect } from '../wall/layout';
+import { WallStage } from '../wall/stage';
 
 // The whole wall in one page: the full-wall preview, the source for screen recordings, and the
 // target for Vizzy's compatibility mode (which renders at world size and crops per screen).
@@ -43,38 +44,5 @@ function WorldPageContent() {
                 {search.m === 'dev' ? <DebugOverlay /> : null}
             </WallStage>
         </main>
-    );
-}
-
-// Thin dark lines where the physical bezels are, so the preview shows what crosses them.
-function Bezels() {
-    const { layout } = useWallStage();
-    const wall = wallSize(layout);
-    const width = 16;
-    return (
-        <div className="pointer-events-none absolute top-0 left-0" style={wall}>
-            {Array.from({ length: layout.columns - 1 }, (_, i) => (
-                <div
-                    key={`c${i}`}
-                    className="absolute top-0 bg-black"
-                    style={{
-                        left: (i + 1) * layout.screenWidth - width / 2,
-                        width,
-                        height: wall.height
-                    }}
-                />
-            ))}
-            {Array.from({ length: layout.rows - 1 }, (_, i) => (
-                <div
-                    key={`r${i}`}
-                    className="absolute left-0 bg-black"
-                    style={{
-                        top: (i + 1) * layout.screenHeight - width / 2,
-                        height: width,
-                        width: wall.width
-                    }}
-                />
-            ))}
-        </div>
     );
 }

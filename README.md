@@ -44,8 +44,9 @@ The layout follows the toolkit's design rules:
 **How to see it**
 
 - **Online demo:** [ada-lc826.github.io/london-transport](https://ada-lc826.github.io/london-transport/). The simulator shows the whole wall plus two tablets: pick a scene on tablet A, press Next step, and make choices on tablet B.
+- **Presentation mode:** [/present](https://ada-lc826.github.io/london-transport/present) shows the wall on one ordinary screen, its two halves (screens 1–8 and 9–16) stacked so a 16:9 display shows them at twice the size. The keyboard drives it: → / Page Down for the next step or scene, ← / Page Up to go back, 0–8 to jump to a scene, F for full screen.
 - **Locally:** `vp install && vp run dev`, then open http://localhost:5780.
-- **The 5-minute route:** S0 → S2 → S3 → S6 → S7 → S8. The full story, S0–S8, takes 8–9 minutes.
+- **The 5-minute route:** S0 → S2 → S6 → S4 → S7 → S8, the order → follows in presentation mode. The full story, S0–S8, takes 8–9 minutes.
 
 ![S6: two travellers race the same trip, standard and step-free](docs/img/s6-the-race.png)
 
