@@ -9,6 +9,7 @@ import {
     type WallLayout,
     type WallRect
 } from './layout';
+import { BG, BG_CENTRE, BG_EDGE } from './theme';
 
 // A stage shows one rectangle of the wall (`view`): a single screen on `/screen`, the whole
 // wall on `/world`. Scenes lay out DOM in wall pixels and never need to know which it is.
@@ -70,6 +71,17 @@ export function WallStage({ layout, view, debug = false, children }: WallStagePr
                 className="absolute top-0 left-0 overflow-hidden"
                 style={{ width: view.width * scale, height: view.height * scale }}
             >
+                <div
+                    aria-hidden
+                    className="pointer-events-none absolute top-0 left-0 origin-top-left"
+                    style={{
+                        width: wall.width,
+                        height: wall.height,
+                        transform: `scale(${scale}) translate(${-view.x}px, ${-view.y}px)`
+                    }}
+                >
+                    <Backdrop />
+                </div>
                 <div ref={setMapLayer} className="absolute inset-0" />
                 <div
                     // Wall-pixel origin and scale, for the end-to-end checks.
@@ -146,5 +158,22 @@ export function MapLayerPortal({
             {children({ rect: visible, scale })}
         </div>,
         mapLayer
+    );
+}
+
+/**
+ * The wall's background: a deep navy lifted a little at the centre, where the story's focus
+ * sits (DO toolkit: central focal layout), fading to near black at the far screens. It is one
+ * gradient across the whole wall, so it is continuous over the bezels.
+ */
+function Backdrop() {
+    return (
+        <div
+            aria-hidden
+            className="pointer-events-none absolute inset-0"
+            style={{
+                background: `radial-gradient(ellipse 55% 95% at 50% 50%, ${BG_CENTRE} 0%, ${BG} 55%, ${BG_EDGE} 100%)`
+            }}
+        />
     );
 }

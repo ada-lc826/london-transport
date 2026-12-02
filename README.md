@@ -154,6 +154,8 @@ The same list is shown on the wall at the end of S8 (`apps/website/src/data/attr
 - **Department for Transport**: NaPTAN, the national register of bus stops. Contains public sector information licensed under the Open Government Licence v3.0.
 - **Ministry of Housing, Communities and Local Government**: English Indices of Deprivation 2025. Contains public sector information licensed under the Open Government Licence v3.0.
 
+The Thames under the maps is from [Natural Earth](https://www.naturalearthdata.com/)'s 1:10m rivers (`apps/website/src/wall/thames.tsx`), which is in the public domain and asks for no credit, so it is not in the wall's list.
+
 S8's QR code (`apps/website/public/qr-repo.svg`) links to this repository. If the repository moves, regenerate it (for example with Python's `segno`, error level M), keeping black modules on white, the 4-module quiet zone, and a `viewBox` in place of a fixed size so the wall can scale it.
 
 ## Runtime Context Note (Top-Level vs Iframe)

@@ -14,6 +14,8 @@ import {
 import { projectToWall, type MapCamera } from '../wall/camera';
 import { rectsIntersect, regionRect, wallSize, zones, type WallRect } from '../wall/layout';
 import { useWallStage } from '../wall/stage';
+import { AreaFade } from '../wall/svg-fx';
+import { Thames } from '../wall/thames';
 import { ScreenText, typeSize } from '../wall/typography';
 import type { SceneProps } from './registry';
 import { networkCamera, useAsset } from './use-asset';
@@ -97,12 +99,32 @@ function Skyline({ pulse, now }: { pulse: Pulse; now: Now }) {
                 height={h}
                 viewBox={`0 0 ${width} ${h}`}
             >
-                <polygon
-                    points={`0,${base} ${points} ${width},${base}`}
-                    fill="#256abf"
-                    opacity={0.55}
+                <defs>
+                    <AreaFade
+                        id="pulse-fade"
+                        colour="#3987e5"
+                        top={base - h * 0.55}
+                        base={base}
+                        opacity={0.75}
+                    />
+                </defs>
+                <line
+                    x1={0}
+                    x2={width}
+                    y1={base}
+                    y2={base}
+                    stroke="#ffffff"
+                    strokeOpacity={0.15}
+                    strokeWidth={4}
                 />
-                <polyline points={points} fill="none" stroke="#86b6ef" strokeWidth={8} />
+                <polygon points={`0,${base} ${points} ${width},${base}`} fill="url(#pulse-fade)" />
+                <polyline
+                    points={points}
+                    fill="none"
+                    stroke="#86b6ef"
+                    strokeWidth={8}
+                    strokeLinejoin="round"
+                />
                 <line
                     x1={cursor}
                     x2={cursor}
@@ -175,6 +197,7 @@ function LoadMap({
             height={frame.height}
             viewBox={`${frame.x} ${frame.y} ${frame.width} ${frame.height}`}
         >
+            <Thames project={project} />
             {pulse.links.map((link) => {
                 const a = where.get(link.a);
                 const b = where.get(link.b);

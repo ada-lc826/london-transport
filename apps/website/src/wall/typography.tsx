@@ -2,6 +2,7 @@ import { useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 
 import { rectsIntersect, regionRect } from './layout';
 import { useWallStage } from './stage';
+import { INK, INK_2, INK_3 } from './theme';
 
 // Type scale in wall pixels, as fractions of screen height (plan §4.6; BEST_PRACTICES §6 asks
 // for primary text of at least 20% of screen height for viewing at ~10 m). Nothing is smaller
@@ -36,10 +37,22 @@ export function typeSize(level: TypeLevel, screenHeight: number) {
     return Math.round(TYPE[level] * screenHeight);
 }
 
+/**
+ * Text ink. `primary` for titles, key numbers and messages; `secondary` for the labels that
+ * explain them; `muted` for sources and credits. The hierarchy is in colour and weight, since
+ * the toolkit's size floor leaves little room for it in size.
+ */
+export type TextTone = 'primary' | 'secondary' | 'muted';
+const TONE_INK: Record<TextTone, string> = { primary: INK, secondary: INK_2, muted: INK_3 };
+// A colour class a scene sets itself wins over the default tone.
+const OWN_COLOUR = /(^|\s)text-(white|black|\[#)/;
+
 type ScreenTextProps = {
     col: number;
     row: number;
     level?: TypeLevel;
+    // Defaults to `primary` for display and h1 text, `secondary` for h2.
+    tone?: TextTone;
     align?: 'left' | 'center' | 'right';
     className?: string;
     children: ReactNode;
@@ -53,6 +66,7 @@ export function ScreenText({
     col,
     row,
     level = 'h1',
+    tone,
     align = 'center',
     className,
     children
@@ -87,6 +101,13 @@ export function ScreenText({
                 height: rect.height,
                 padding,
                 fontSize: typeSize(level, layout.screenHeight),
+                color:
+                    tone || !OWN_COLOUR.test(className ?? '')
+                        ? TONE_INK[tone ?? (level === 'h2' ? 'secondary' : 'primary')]
+                        : undefined,
+                fontWeight: level === 'h2' ? undefined : 600,
+                letterSpacing: level === 'h2' ? undefined : '-0.015em',
+                fontVariantNumeric: 'tabular-nums',
                 textAlign: align,
                 outline: debug && overflows ? '12px solid #ff3b30' : undefined,
                 outlineOffset: -12
