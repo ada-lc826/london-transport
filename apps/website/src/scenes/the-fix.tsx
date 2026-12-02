@@ -11,6 +11,7 @@ import {
 import { fitCamera, projectToWall } from '../wall/camera';
 import { rectsIntersect, regionRect, zones } from '../wall/layout';
 import { useWallStage } from '../wall/stage';
+import { Glow } from '../wall/svg-fx';
 import { Thames } from '../wall/thames';
 import { ScreenText } from '../wall/typography';
 import type { SceneProps } from './registry';
@@ -116,6 +117,9 @@ function FixMap({
             height={frame.height}
             viewBox={`${frame.x} ${frame.y} ${frame.width} ${frame.height}`}
         >
+            <defs>
+                <Glow id="fix-glow" blur={50} />
+            </defs>
             <Thames project={project} />
             {network?.lines.map((line) => (
                 <g key={line.id} opacity={0.25}>
@@ -148,15 +152,24 @@ function FixMap({
                 const [x, y] = project(s.lon, s.lat);
                 if (showPicks && picked.has(id)) {
                     return (
-                        <circle
-                            key={id}
-                            cx={x}
-                            cy={y}
-                            r={70}
-                            fill={PICK}
-                            stroke="#0a0e14"
-                            strokeWidth={10}
-                        />
+                        <g key={id}>
+                            <circle
+                                cx={x}
+                                cy={y}
+                                r={130}
+                                fill={PICK}
+                                opacity={0.45}
+                                filter="url(#fix-glow)"
+                            />
+                            <circle
+                                cx={x}
+                                cy={y}
+                                r={70}
+                                fill={PICK}
+                                stroke="#0a0e14"
+                                strokeWidth={10}
+                            />
+                        </g>
                     );
                 }
                 return (

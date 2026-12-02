@@ -1,11 +1,18 @@
+import { loadNetwork, type Network } from '../data/network';
+import { projectToWall } from '../wall/camera';
+import { wallRect } from '../wall/layout';
 import { useWallStage } from '../wall/stage';
+import { Thames } from '../wall/thames';
+import { NETWORK } from '../wall/theme';
 import { ScreenText } from '../wall/typography';
 import type { SceneProps } from './registry';
+import { networkCamera, useAsset } from './use-asset';
 import { useTimelineMs } from './use-timeline';
 
 // S0 · Attract. The title sits around the wall's centre line, one word per screen so no word
 // crosses a bezel, in the eye-height band. The step glyph "breathes" on the shared timeline:
-// a quick visual check that every screen is on the same clock.
+// a quick visual check that every screen is on the same clock. Behind it, faintly, the whole
+// network and the Thames, with the step-free stations already picked out in amber.
 
 const BREATH_PERIOD_MS = 6_000;
 
@@ -18,9 +25,11 @@ export function AttractScene({ scene }: SceneProps) {
         t === null ? 1 : 0.55 + 0.45 * (0.5 - 0.5 * Math.cos((2 * Math.PI * t) / BREATH_PERIOD_MS));
     const titleRow = Math.min(1, layout.rows - 1);
     const subtitleRow = Math.min(2, layout.rows - 1);
+    const network = useAsset(loadNetwork);
 
     return (
         <>
+            {network ? <NetworkWatermark network={network} /> : null}
             <ScreenText
                 col={mid - 2}
                 row={titleRow}
@@ -91,6 +100,59 @@ function StepGlyph({ col, row, opacity }: { col: number; row: number; opacity: n
                 strokeLinecap="round"
                 strokeLinejoin="round"
             />
+        </svg>
+    );
+}
+
+const STEP_FREE = '#e69f00';
+
+/** The whole network, faint, across the centre of the wall: a cover image, not a chart. */
+function NetworkWatermark({ network }: { network: Network }) {
+    const { layout } = useWallStage();
+    const frame = wallRect(layout);
+    const camera = networkCamera(network, frame, layout.screenHeight * 0.25);
+    if (!camera) return null;
+    const project = (lon: number, lat: number) => projectToWall(camera, frame, [lon, lat]);
+    return (
+        <svg
+            aria-hidden
+            className="absolute"
+            // Faint enough that the title and subtitle read cleanly over it.
+            style={{ left: 0, top: 0, opacity: 0.45 }}
+            width={frame.width}
+            height={frame.height}
+            viewBox={`0 0 ${frame.width} ${frame.height}`}
+        >
+            <Thames project={project} width={90} />
+            <g opacity={0.22}>
+                {network.lines.map((line) =>
+                    line.paths.map((path, i) => (
+                        <polyline
+                            key={`${line.id}-${i}`}
+                            points={path.map((p) => project(p[0], p[1]).join(',')).join(' ')}
+                            fill="none"
+                            stroke={NETWORK}
+                            strokeWidth={10}
+                            strokeLinejoin="round"
+                            strokeLinecap="round"
+                        />
+                    ))
+                )}
+            </g>
+            {network.stations.map((station) => {
+                const [x, y] = project(station.lon, station.lat);
+                const stepFree = station.stepFree === 'full';
+                return (
+                    <circle
+                        key={station.id}
+                        cx={x}
+                        cy={y}
+                        r={stepFree ? 24 : 16}
+                        fill={stepFree ? STEP_FREE : NETWORK}
+                        opacity={stepFree ? 0.45 : 0.25}
+                    />
+                );
+            })}
         </svg>
     );
 }

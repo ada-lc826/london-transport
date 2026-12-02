@@ -11,6 +11,7 @@ import { loadNetwork, type Network } from '../data/network';
 import { projectToWall } from '../wall/camera';
 import { rectsIntersect, regionRect, wallSize, zones } from '../wall/layout';
 import { useWallStage } from '../wall/stage';
+import { AreaFade, Glow } from '../wall/svg-fx';
 import { Thames } from '../wall/thames';
 import { clipText, ScreenText, typeSize } from '../wall/typography';
 import type { SceneProps } from './registry';
@@ -80,12 +81,26 @@ function Timeline({ record, i }: { record: LiftRecord; i: number }) {
                 height={h}
                 viewBox={`0 0 ${width} ${h}`}
             >
-                <polygon
-                    points={`0,${base} ${steps} ${width},${base}`}
-                    fill={LOST}
-                    opacity={0.35}
+                <defs>
+                    <AreaFade id="lifts-fade" colour={LOST} top={base - h * 0.33} base={base} />
+                </defs>
+                <line
+                    x1={0}
+                    x2={width}
+                    y1={base}
+                    y2={base}
+                    stroke="#ffffff"
+                    strokeOpacity={0.15}
+                    strokeWidth={4}
                 />
-                <polyline points={steps} fill="none" stroke={LOST} strokeWidth={8} />
+                <polygon points={`0,${base} ${steps} ${width},${base}`} fill="url(#lifts-fade)" />
+                <polyline
+                    points={steps}
+                    fill="none"
+                    stroke={LOST}
+                    strokeWidth={6}
+                    strokeLinejoin="round"
+                />
                 <line
                     x1={x(i + 0.5)}
                     x2={x(i + 0.5)}
@@ -141,6 +156,9 @@ function LiftMap({ record, network, i }: { record: LiftRecord; network: Network;
             height={frame.height}
             viewBox={`${frame.x} ${frame.y} ${frame.width} ${frame.height}`}
         >
+            <defs>
+                <Glow id="lifts-glow" blur={45} />
+            </defs>
             <Thames project={project} />
             {network.lines.map((line) => (
                 <g key={line.id} opacity={0.2}>
@@ -162,6 +180,16 @@ function LiftMap({ record, network, i }: { record: LiftRecord; network: Network;
                     const status = now.get(s.id) ?? s.stepFree;
                     return (
                         <g key={s.id}>
+                            {lost.has(s.id) ? (
+                                <circle
+                                    cx={x}
+                                    cy={y}
+                                    r={110}
+                                    fill={LOST}
+                                    opacity={0.4}
+                                    filter="url(#lifts-glow)"
+                                />
+                            ) : null}
                             <StatusMark x={x} y={y} r={lost.has(s.id) ? 34 : 26} status={status} />
                             {lost.has(s.id) ? (
                                 <circle
