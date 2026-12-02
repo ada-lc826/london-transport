@@ -9,6 +9,7 @@ import { loadNetwork, type Network } from '../data/network';
 import { projectToWall, type MapCamera } from '../wall/camera';
 import { rectsIntersect, regionRect, zones, type WallRect } from '../wall/layout';
 import { useWallStage } from '../wall/stage';
+import { Thames } from '../wall/thames';
 import { ScreenText } from '../wall/typography';
 import type { SceneProps } from './registry';
 import { networkCamera, useAsset } from './use-asset';
@@ -116,6 +117,7 @@ function TimeMap({
             height={frame.height}
             viewBox={`${frame.x} ${frame.y} ${frame.width} ${frame.height}`}
         >
+            <Thames project={(lon, lat) => project([lon, lat])} />
             {network.lines.map((line) => (
                 <g key={line.id} opacity={0.18}>
                     {line.paths.map((path, i) => (

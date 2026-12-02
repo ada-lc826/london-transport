@@ -103,7 +103,7 @@ function PresentPageContent() {
                 <div key={view.x} style={halfStyle} className="shrink-0" data-present-half="">
                     <WallStage layout={DO_LAYOUT} view={view}>
                         <SceneHost scene={scene} />
-                        <Bezels />
+                        <Bezels width={8} colour="rgba(0, 0, 0, 0.55)" />
                     </WallStage>
                 </div>
             ))}

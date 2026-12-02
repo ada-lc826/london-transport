@@ -14,6 +14,7 @@ import {
 import { projectToWall, type MapCamera } from '../wall/camera';
 import { rectsIntersect, regionRect, wallSize, zones, type WallRect } from '../wall/layout';
 import { useWallStage } from '../wall/stage';
+import { Thames } from '../wall/thames';
 import { ScreenText, typeSize } from '../wall/typography';
 import type { SceneProps } from './registry';
 import { networkCamera, useAsset } from './use-asset';
@@ -175,6 +176,7 @@ function LoadMap({
             height={frame.height}
             viewBox={`${frame.x} ${frame.y} ${frame.width} ${frame.height}`}
         >
+            <Thames project={project} />
             {pulse.links.map((link) => {
                 const a = where.get(link.a);
                 const b = where.get(link.b);

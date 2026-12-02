@@ -10,6 +10,7 @@ import { loadNetwork, type Network } from '../data/network';
 import { fitCamera, projectToWall, type MapCamera } from '../wall/camera';
 import { rectsIntersect, regionRect, zones, type WallRect } from '../wall/layout';
 import { useWallStage } from '../wall/stage';
+import { Thames } from '../wall/thames';
 import { ScreenText } from '../wall/typography';
 import type { SceneProps } from './registry';
 import { useAsset } from './use-asset';
@@ -104,6 +105,7 @@ function AreaMap({
             height={frame.height}
             viewBox={`${frame.x} ${frame.y} ${frame.width} ${frame.height}`}
         >
+            <Thames project={project} />
             {network?.lines.map((line) => (
                 <g key={line.id} opacity={0.25}>
                     {line.paths.map((path, k) => (
@@ -272,7 +274,7 @@ function Who({ record, visible }: { record: EquityRecord; visible: boolean }) {
                     <span className="text-white/70">no relationship</span>
                 </span>
             </ScreenText>
-            <ScreenText col={right.col + 1} row={1} level="h1" align="right">
+            <ScreenText col={right.col + 1} row={1} level="display" align="right">
                 <span className="tabular-nums" style={{ ...fade, color: '#5ac8c8' }}>
                     +{h.disabled.toFixed(1)}
                 </span>
@@ -284,7 +286,7 @@ function Who({ record, visible }: { record: EquityRecord; visible: boolean }) {
                     disabled Londoner
                 </span>
             </ScreenText>
-            <ScreenText col={right.col + 1} row={2} level="h1" align="right">
+            <ScreenText col={right.col + 1} row={2} level="display" align="right">
                 <span className="tabular-nums" style={fade}>
                     +{h.notDisabled.toFixed(1)}
                 </span>

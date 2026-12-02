@@ -11,6 +11,7 @@ import { loadNetwork, type Network } from '../data/network';
 import { projectToWall } from '../wall/camera';
 import { rectsIntersect, regionRect, wallSize, zones } from '../wall/layout';
 import { useWallStage } from '../wall/stage';
+import { Thames } from '../wall/thames';
 import { clipText, ScreenText, typeSize } from '../wall/typography';
 import type { SceneProps } from './registry';
 import { StatusMark } from './the-step';
@@ -140,6 +141,7 @@ function LiftMap({ record, network, i }: { record: LiftRecord; network: Network;
             height={frame.height}
             viewBox={`${frame.x} ${frame.y} ${frame.width} ${frame.height}`}
         >
+            <Thames project={project} />
             {network.lines.map((line) => (
                 <g key={line.id} opacity={0.2}>
                     {line.paths.map((path, k) => (
@@ -246,7 +248,13 @@ function Summary({ record, visible }: { record: LiftRecord; visible: boolean }) 
     const staff = record.stations.filter((s) => /staff/i.test(s.message)).length;
     return (
         <>
-            <ScreenText col={right.col} row={1} level="h1" align="right" className="tabular-nums">
+            <ScreenText
+                col={right.col}
+                row={1}
+                level="display"
+                align="right"
+                className="tabular-nums"
+            >
                 <span style={fade}>{everFull}</span>
             </ScreenText>
             <ScreenText col={right.col + 1} row={1} level="h2" align="left">
@@ -397,7 +405,13 @@ function Durations({ survival, visible }: { survival: LiftSurvival; visible: boo
                     </span>
                 </ScreenText>
             ))}
-            <ScreenText col={right.col} row={1} level="h1" align="right" className="tabular-nums">
+            <ScreenText
+                col={right.col}
+                row={1}
+                level="display"
+                align="right"
+                className="tabular-nums"
+            >
                 <span style={fade}>{formatHours(all.medianHours)}</span>
             </ScreenText>
             <ScreenText col={right.col + 1} row={1} level="h2" align="left">

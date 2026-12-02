@@ -11,6 +11,7 @@ import {
 import { fitCamera, projectToWall } from '../wall/camera';
 import { rectsIntersect, regionRect, zones } from '../wall/layout';
 import { useWallStage } from '../wall/stage';
+import { Thames } from '../wall/thames';
 import { ScreenText } from '../wall/typography';
 import type { SceneProps } from './registry';
 import { useAsset } from './use-asset';
@@ -115,6 +116,7 @@ function FixMap({
             height={frame.height}
             viewBox={`${frame.x} ${frame.y} ${frame.width} ${frame.height}`}
         >
+            <Thames project={project} />
             {network?.lines.map((line) => (
                 <g key={line.id} opacity={0.25}>
                     {line.paths.map((path, i) => (
