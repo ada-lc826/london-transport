@@ -14,12 +14,17 @@ neighbourhood (plan §5.7: demand × (1 + α·disability + β·deprivation)):
 - `disability`: residents × (1 + 2 × the neighbourhood's percentile of disability share);
 - `deprivation`: residents × (1 + 2 × its percentile of IMD score).
 
-Each strategy is solved greedily for k = 1..K_MAX (lazy evaluation; the value of a set is
-re-evaluated exactly with the model at every pick), and the greedy choice is checked against
-exhaustive search on a reduced instance (`--check`). TfL's own list (12 stations announced in
-2024, and South Kensington) is evaluated the same way, in the order that suits it best, for
-comparison. Sweeps of α (disability) and β (deprivation) trace the trade-off between minutes
-for everyone and minutes for disabled residents, or for the most deprived fifth.
+Each strategy is solved greedily for k = 1..K_MAX: every round, every remaining candidate is
+scored exactly with the model, given the stations already chosen, so the picks form an order
+in which to build. (Lazy evaluation, which reuses earlier gains as upper bounds, is not used:
+it assumes a station's gain can only shrink as others are chosen, and here it can grow, for
+example when an upgrade completes a step-free route with one chosen earlier.) The greedy
+choice is checked (`--check`) by exhaustive search on a reduced instance and by a swap local
+search on the full problem, started from the greedy set and from TfL's list. TfL's own list
+(12 stations announced in 2024, and South Kensington) is evaluated the same way, in the order
+that suits it best, for comparison. Sweeps of α (disability) and β (deprivation) trace the
+trade-off between minutes for everyone and minutes for disabled residents, or for the most
+deprived fifth.
 
     uv run python -m mind_the_step.upgrades --raw <data-branch>/equity/raw \\
         --snapshot <data-branch>/snapshots/2026-10-19 \\
@@ -32,9 +37,10 @@ for everyone and minutes for disabled residents, or for the most deprived fifth.
 from __future__ import annotations
 
 import argparse
-import heapq
 import itertools
 import json
+import multiprocessing
+import os
 import sys
 from dataclasses import dataclass
 from pathlib import Path
@@ -42,6 +48,7 @@ from pathlib import Path
 import numpy as np
 from scipy.sparse import csr_matrix
 from scipy.sparse.csgraph import dijkstra
+from scipy.stats import spearmanr
 
 from .equity import (
     CAP_MINUTES,
@@ -49,6 +56,8 @@ from .equity import (
     access_minutes,
     destination_weights,
     door_to_station,
+    knn_weights,
+    morans_i,
     read_areas,
 )
 from .model import PARAMS, Graph, build_graph, read_adjacency
@@ -139,40 +148,97 @@ def area_weights(residents: np.ndarray, d: np.ndarray, m: np.ndarray, alpha: flo
     return residents * (1 + alpha * d + beta * m)
 
 
+# The upgrader the worker processes score sets with (inherited when they fork).
+_FORKED: dict = {}
+
+
+def _forked_extra(upgraded: frozenset[str]) -> np.ndarray:
+    return _FORKED["upgrader"]._extra(upgraded)
+
+
+def penalties(
+    upgrader, sets: list[frozenset[str]], workers: int = 1, store: bool = True
+) -> list[np.ndarray]:
+    """upgrader.extra for many sets, the ones not already cached computed in `workers`
+    processes. With store=False the new results are not cached (local search tries thousands
+    of sets once each)."""
+    cache = upgrader.__dict__.setdefault("_cache", {})
+    todo = list(dict.fromkeys(s for s in sets if s not in cache))
+    if todo:
+        compute = getattr(upgrader, "_extra", upgrader.extra)
+        if workers > 1 and len(todo) > workers and hasattr(upgrader, "_extra"):
+            _FORKED["upgrader"] = upgrader
+            with multiprocessing.get_context("fork").Pool(workers) as pool:
+                done = pool.map(_forked_extra, todo, chunksize=max(1, len(todo) // (4 * workers)))
+        else:
+            done = [compute(s) for s in todo]
+        fresh = dict(zip(todo, done, strict=True))
+        if store:
+            cache.update(fresh)
+    else:
+        fresh = {}
+    return [cache[s] if s in cache else fresh[s] for s in sets]
+
+
 def greedy(
     upgrader: Upgrader,
     candidates: list[str],
     weights: np.ndarray,
     k_max: int,
     now: np.ndarray,
+    workers: int = 1,
 ) -> list[tuple[str, np.ndarray]]:
-    """Lazy greedy: pick the station whose upgrade lowers the weighted penalty most, k_max
-    times. Returns each pick with the areas' penalty after it."""
+    """Greedy: k_max times, pick the station whose upgrade, added to those already chosen,
+    lowers the weighted penalty most. Every remaining candidate is re-scored every round.
+    Returns each pick with the areas' penalty after it."""
     chosen: frozenset[str] = frozenset()
-    current = now
-    value = 0.0
-    # Max-heap of (-upper bound on gain, station, round it was computed in).
-    heap = [(-np.inf, s, -1) for s in candidates]
-    heapq.heapify(heap)
     picks = []
-    for round_ in range(k_max):
-        while True:
-            bound, station, seen = heapq.heappop(heap)
-            if seen == round_:
-                break
-            after = upgrader.extra(chosen | {station})
-            gain = float(weights @ (now - after)) - value
-            heapq.heappush(heap, (-gain, station, round_))
-        chosen = chosen | {station}
-        current = upgrader.extra(chosen)
-        value = float(weights @ (now - current))
-        picks.append((station, current))
+    for _ in range(k_max):
+        rest = [s for s in candidates if s not in chosen]
+        after = penalties(upgrader, [chosen | {s} for s in rest], workers)
+        gains = [float(weights @ (now - a)) for a in after]
+        best = int(np.argmax(gains))
+        chosen = chosen | {rest[best]}
+        picks.append((rest[best], after[best]))
     return picks
 
 
-def best_order(upgrader: Upgrader, stations: list[str], weights: np.ndarray, now: np.ndarray):
+def local_search(
+    upgrader: Upgrader,
+    start: list[str],
+    candidates: list[str],
+    weights: np.ndarray,
+    now: np.ndarray,
+    workers: int = 1,
+) -> tuple[list[str], float, list[tuple[str, str, float]]]:
+    """Swap local search: try replacing each chosen station with each one outside the set,
+    make the best swap that raises the weighted saving, and repeat until none does. Returns
+    the final set, its weighted saving, and the swaps made (out, in, saving after)."""
+    current = list(start)
+    value = float(weights @ (now - penalties(upgrader, [frozenset(current)], workers)[0]))
+    swaps = []
+    while True:
+        moves = [(i, c) for i in range(len(current)) for c in candidates if c not in current]
+        sets = [frozenset(current[:i] + [c] + current[i + 1 :]) for i, c in moves]
+        after = penalties(upgrader, sets, workers, store=False)
+        values = [float(weights @ (now - a)) for a in after]
+        best = int(np.argmax(values))
+        if values[best] <= value * (1 + 1e-9):
+            return current, value, swaps
+        i, c = moves[best]
+        swaps.append((current[i], c, values[best]))
+        current[i], value = c, values[best]
+
+
+def best_order(
+    upgrader: Upgrader,
+    stations: list[str],
+    weights: np.ndarray,
+    now: np.ndarray,
+    workers: int = 1,
+):
     """Greedy order within a fixed list: how TfL's list would best be sequenced."""
-    return greedy(upgrader, stations, weights, len(stations), now)
+    return greedy(upgrader, stations, weights, len(stations), now, workers)
 
 
 def exhaustive(
@@ -215,6 +281,7 @@ def build(
     pulse: dict,
     check: bool = False,
     whole_network: tuple[Path, Path] | None = None,
+    workers: int = 1,
 ) -> dict:
     """The plans. With `whole_network` (planner records, NaPTAN bus stops), a step-free
     traveller may also use what the rest of today's network offers (residuals.py), so an
@@ -257,7 +324,9 @@ def build(
     residents_all = np.array([a["residents"] for a in inside], dtype=float)
     tube_only = None
     if whole_network is not None:
-        tube_only = _tube_only_summary(upgrader, inside, network, residents_all, names, status)
+        tube_only = _tube_only_summary(
+            upgrader, inside, network, residents_all, names, status, workers
+        )
         records, stops = whole_network
         upgrader.alternative = whole_network_step_free(
             records,
@@ -285,7 +354,7 @@ def build(
     strategies = {}
     for name, (alpha, beta) in STRATEGIES.items():
         weights = area_weights(residents, d, m, alpha, beta)
-        picks = greedy(upgrader, candidates, weights, K_MAX, now)
+        picks = greedy(upgrader, candidates, weights, K_MAX, now, workers)
         strategies[name] = [
             {"station": s, "name": names[s], **summary(after)} for s, after in picks
         ]
@@ -295,7 +364,7 @@ def build(
     tfl_list = [s for s in TFL_2024 if s in candidates]
     tfl = [
         {"station": s, "name": names[s], **summary(after)}
-        for s, after in best_order(upgrader, tfl_list, people, now)
+        for s, after in best_order(upgrader, tfl_list, people, now, workers)
     ]
     with_skx = upgrader.extra(frozenset(tfl_list) | {SOUTH_KENSINGTON})
 
@@ -306,7 +375,7 @@ def build(
         for weight in SWEEP:
             alpha, beta = (weight, 0.0) if key == "alpha" else (0.0, weight)
             picks = greedy(
-                upgrader, candidates, area_weights(residents, d, m, alpha, beta), 10, now
+                upgrader, candidates, area_weights(residents, d, m, alpha, beta), 10, now, workers
             )
             rows.append({key: weight, "stations": [s for s, _ in picks], **summary(picks[-1][1])})
         return rows
@@ -332,6 +401,23 @@ def build(
         "now": {
             "everyone": round(float(now @ residents / residents.sum()), 2),
             "disabled": round(float(now @ disabled / disabled.sum()), 2),
+            "notDisabled": round(
+                float(now @ (residents - disabled) / (residents - disabled).sum()), 2
+            ),
+            # S4's two findings, re-tested on this basis: disability share and the penalty,
+            # and the penalty's spatial clustering (same 8-neighbour weights as equity.py).
+            "spearmanDisabledShare": round(
+                float(spearmanr(now, disabled / residents).statistic), 3
+            ),
+            "moransI": round(
+                morans_i(
+                    now,
+                    knn_weights(
+                        np.array([a["lat"] for a in inside]), np.array([a["lon"] for a in inside])
+                    ),
+                ),
+                3,
+            ),
         },
         "candidates": len(candidates),
         "strategies": strategies,
@@ -351,31 +437,58 @@ def build(
     }
 
     if check:
-        # Exhaustive search on a reduced instance: the 12 best single upgrades, k = 3.
         weights = people
+        per_resident = residents.sum()
+        # 1. Exhaustive search on a reduced instance: the 12 best single upgrades, k = 3.
         singles = sorted(
             candidates, key=lambda s: -float(weights @ (now - upgrader.extra(frozenset({s}))))
         )[:12]
         exact, exact_value = exhaustive(upgrader, singles, weights, 3, now)
         greedy3 = greedy(upgrader, singles, weights, 3, now)
         greedy_value = float(weights @ (now - greedy3[-1][1]))
+        # 2. Swap local search on the full problem, people first, k = 12: from the greedy set
+        # and from TfL's list. Reaching the same set from both is evidence it is near the best.
+        greedy12 = [p["station"] for p in strategies["people"][:12]]
+        greedy12_value = float(weights @ (now - upgrader.extra(frozenset(greedy12))))
+        searches = {}
+        for start_name, start in (("fromGreedy", greedy12), ("fromTfl", tfl_list)):
+            final, value, swaps = local_search(upgrader, start, candidates, weights, now, workers)
+            searches[start_name] = {
+                "stations": sorted(final),
+                "saved": round(value / per_resident, 3),
+                "swaps": [
+                    {"out": names[o], "in": names[i], "saved": round(v / per_resident, 3)}
+                    for o, i, v in swaps
+                ],
+            }
+            print("local search", start_name, json.dumps(searches[start_name]), file=sys.stderr)
+        best = max(searches.values(), key=lambda s: s["saved"])
         result["check"] = {
-            "pool": len(singles),
-            "k": 3,
-            "greedyShareOfOptimum": round(greedy_value / exact_value, 4),
-            "sameSet": exact == frozenset(s for s, _ in greedy3),
+            "exhaustive": {
+                "pool": len(singles),
+                "k": 3,
+                "greedyShareOfOptimum": round(greedy_value / exact_value, 4),
+                "sameSet": exact == frozenset(s for s, _ in greedy3),
+            },
+            "localSearch": {
+                "k": 12,
+                "greedySaved": round(greedy12_value / per_resident, 3),
+                **searches,
+                "sameSet": searches["fromGreedy"]["stations"] == searches["fromTfl"]["stations"],
+                "greedyShareOfBest": round(greedy12_value / per_resident / best["saved"], 4),
+            },
         }
     return result
 
 
-def _tube_only_summary(upgrader, inside, network, residents, names, status) -> dict:
+def _tube_only_summary(upgrader, inside, network, residents, names, status, workers=1) -> dict:
     """TfL's 12 and the people-first 12 on the tube alone, for comparison."""
     disabled = np.array([a["disabled"] for a in inside], dtype=float)
     imd = np.array([a["imd"] for a in inside])
     deprived = imd >= np.quantile(imd, 0.8)
     now = upgrader.extra(frozenset())
     candidates = sorted(s for s in names if status[s] != "full" and s in upgrader.owner)
-    ours = greedy(upgrader, candidates, residents, len(TFL_2024), now)
+    ours = greedy(upgrader, candidates, residents, len(TFL_2024), now, workers)
     tfl = frozenset(s for s in TFL_2024 if s in candidates)
     return {
         "now": round(float(now @ residents / residents.sum()), 2),
@@ -403,6 +516,9 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--check", action="store_true", help="greedy against exhaustive search")
     parser.add_argument("--records", type=Path, help="planner records, for the whole network")
     parser.add_argument("--stops", type=Path, help="NaPTAN bus stops, for the whole network")
+    parser.add_argument(
+        "--workers", type=int, default=os.cpu_count() or 1, help="processes scoring candidates"
+    )
     args = parser.parse_args(argv)
 
     network = json.loads(args.network.read_text(encoding="utf-8"))
@@ -420,6 +536,7 @@ def main(argv: list[str] | None = None) -> int:
         pulse,
         check=args.check,
         whole_network=whole,
+        workers=args.workers,
     )
     result = {
         "source": {

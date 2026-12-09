@@ -58,7 +58,7 @@ The layout follows the toolkit's design rules:
     - every London neighbourhood (MSOA) joined to Census 2021 disability and IoD 2025 deprivation;
     - Spearman correlations and an OLS with robust standard errors;
     - Moran's I, and LISA hot spots with FDR control.
-- **Optimisation (S7):** greedy choice of the stations to upgrade, each pick re-evaluated on the model, and checked against exhaustive search. Trade-off curves weigh people, deprivation and disability.
+- **Optimisation (S7):** greedy choice of the stations to upgrade, every candidate re-scored on the model at every pick, and checked by a swap local search on the full problem, started from both our list and TfL's. Trade-off curves weigh people, deprivation and disability.
 - **Machine learning ([bus fallback](docs/methods/bus-fallback.md)):** LightGBM learns how much buses and other rail make up for the tube's steps, with spatial cross-validation (leave one origin out; leave one 5 km block out) and TreeSHAP. It corrects step-free times to within 6.6 min, against 20.4 for the tube alone. S7 uses it, so an upgrade only counts where it beats what buses and rail already offer.
 - **Our own data and survival analysis (S5):** TfL's lift disruptions logged every 15 minutes since 19 October 2026 by a scheduled GitHub Action, and replayed against the topology. Kaplan–Meier curves, log-rank tests and a Cox model (with censoring) of how long outages last: median 6 hours, and Underground lifts repaired about twice as fast as those elsewhere.
 - **Engineering:** 85 Python and 75 TypeScript unit tests, plus browser tests that check no text crosses a bezel. All run in CI.

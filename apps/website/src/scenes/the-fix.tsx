@@ -596,7 +596,7 @@ function Method() {
             className="justify-end"
         >
             <span className="text-white/60">
-                Greedy, checked by exhaustive search; buses and rail via the bus fallback model.
+                Greedy, checked by local search; buses and rail via the bus fallback model.
             </span>
         </ScreenText>
     );

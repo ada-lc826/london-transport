@@ -141,8 +141,12 @@ def build_rows(
     index: dict[str, int],
     where: dict[str, tuple[float, float]],
     ends: dict[str, dict],
+    target: np.ndarray | None = None,
 ) -> tuple[np.ndarray, np.ndarray, list]:
-    """Feature matrix, residual target, and the observations kept (planner found a route)."""
+    """Feature matrix, residual target, and the observations kept (planner found a route).
+    The target is min(model minutes, CAP) - planner minutes, the model minutes being the
+    step-free ones unless `target` gives others (the standard ones, for standard journeys)."""
+    model_minutes = step_free if target is None else target
     x, y, kept = [], [], []
     for o in observations:
         if not math.isfinite(o.minutes):
@@ -159,7 +163,7 @@ def build_rows(
             for f in END_FEATURES:
                 row[f"{end}_{f}"] = ends[station][f]
         x.append([row[f] for f in FEATURES])
-        y.append(min(sf, CAP) - o.minutes)
+        y.append(min(model_minutes[i, j], CAP) - o.minutes)
         kept.append(o)
     return np.array(x), np.array(y), kept
 
@@ -300,6 +304,30 @@ def main(argv: list[str] | None = None) -> int:
         }
     }
 
+    # The standard side: standard journeys also use buses and other rail. Would the same
+    # correction improve the model's standard times? Same features, same validation.
+    standard_observations = [
+        o for o in read_observations(args.records, "standard") if o.destination in index
+    ]
+    xs, ys, kept_s = build_rows(
+        standard_observations, standard, step_free, index, where, ends, target=standard
+    )
+    standard_side = {
+        "rows": len(ys),
+        "plannerJourneysNotTubeOnly": round(
+            sum(not (o.modes and o.modes <= {"tube", "walking"}) for o in kept_s) / len(kept_s), 3
+        ),
+        "residual": {
+            "mean": round(float(ys.mean()), 2),
+            "median": round(float(np.median(ys)), 2),
+        },
+        "leaveOneOriginOut": {
+            k: v
+            for k, v in cross_validate(xs, ys, [o.origin for o in kept_s]).items()
+            if k != "oof"
+        },
+    }
+
     # Bus fallback index: mean out-of-fold (leave one origin out) predicted residual of the
     # journeys ending at each station, next to the observed mean.
     sums: dict[str, list[float]] = {}
@@ -348,6 +376,7 @@ def main(argv: list[str] | None = None) -> int:
             },
         },
         "ablation": ablation,
+        "standardSide": standard_side,
         "shap": shap_summary(booster, x),
         "busFallbackIndex": index_rows,
     }
@@ -358,6 +387,7 @@ def main(argv: list[str] | None = None) -> int:
         file=sys.stderr,
     )
     print(json.dumps(report["validation"]), json.dumps(ablation), file=sys.stderr)
+    print("standard side", json.dumps(standard_side), file=sys.stderr)
     for r in report["shap"][:8]:
         print(r, file=sys.stderr)
     print(
