@@ -513,7 +513,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--network", type=Path, required=True, help="network.json")
     parser.add_argument("--pulse", type=Path, required=True, help="pulse.json (NUMBAT entries)")
     parser.add_argument("--out", type=Path, required=True, help="output JSON")
-    parser.add_argument("--check", action="store_true", help="greedy against exhaustive search")
+    parser.add_argument("--check", action="store_true", help="exhaustive and swap checks")
     parser.add_argument("--records", type=Path, help="planner records, for the whole network")
     parser.add_argument("--stops", type=Path, help="NaPTAN bus stops, for the whole network")
     parser.add_argument(

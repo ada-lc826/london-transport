@@ -48,7 +48,7 @@ London is the 33 local authorities E09000001–E09000033. An LSOA's 2021 name is
 
 ## Limitations
 
-- **Tube only.** London's buses are all wheelchair accessible, and Overground, Elizabeth line and DLR stations are often step-free. A step-free journey that the tube cannot make may be possible by other means: these are penalties of the Underground, an upper bound on the whole network's. S3's Journey Planner times include them; the planned residual model (plan §5.6a) would bring that back here.
+- **Tube only.** London's buses are all wheelchair accessible, and Overground, Elizabeth line and DLR stations are often step-free. A step-free journey that the tube cannot make may be possible by other means: these are penalties of the Underground, an upper bound on the whole network's. S3's Journey Planner times include them. S4 stays on the tube by design: it measures the Underground's own penalty, which is what station upgrades can fix, and it keeps a machine-learned estimate (about 6 minutes of error per trip, [bus-fallback.md](bus-fallback.md)) out of the spatial statistics. The findings do not depend on it: with buses and rail counted as in S7 ([upgrades.md](upgrades.md)), the penalty falls to 11.4 minutes, disabled residents and everyone else still pay the same (Spearman −0.01), and it is still clustered (Moran's I 0.54).
 - **Reach.** 38% of Londoners live more than 2 km from a tube station and are not in the penalty at all.
 - **Censoring** at 120 minutes affects the few MSOAs with no step-free station within 3 km (parts of Haringey and Enfield), where nearly every step-free journey is censored.
 - **Same walking pace** for everyone; a slower step-free pace would raise every step-free time and the penalty with it.
