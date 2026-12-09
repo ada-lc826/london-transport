@@ -1,6 +1,7 @@
 import math
+from datetime import UTC, datetime
 
-from mind_the_step.lift_survival import build, outages
+from mind_the_step.lift_survival import build, closed_hours, outages
 
 T = [f"2026-10-20T{h:02d}:00:00Z" for h in range(10)]
 
@@ -86,3 +87,49 @@ def test_collinear_covariates_fall_back_to_a_penalised_fit():
     assert report["cox"]["cutsAccess"]["hazardRatio"] is None
     assert report["coxPenalizer"] > 0
     assert report["km"]["cutsAccess"]["n"] == 0
+
+
+def test_closed_hours_counts_only_the_nightly_closure():
+    utc = UTC
+    # 22:00 to 08:00 London time in winter (UTC): the 00:30-05:30 closure, 5 hours.
+    assert (
+        closed_hours(datetime(2026, 12, 1, 22, tzinfo=utc), datetime(2026, 12, 2, 8, tzinfo=utc))
+        == 5
+    )
+    # A daytime outage has none; two nights have ten.
+    assert (
+        closed_hours(datetime(2026, 12, 1, 9, tzinfo=utc), datetime(2026, 12, 1, 17, tzinfo=utc))
+        == 0
+    )
+    assert (
+        closed_hours(datetime(2026, 12, 1, 12, tzinfo=utc), datetime(2026, 12, 3, 12, tzinfo=utc))
+        == 10
+    )
+    # In summer London is UTC+1: 00:30 London is 23:30 UTC.
+    assert (
+        closed_hours(datetime(2026, 7, 1, 23, tzinfo=utc), datetime(2026, 7, 2, 0, tzinfo=utc))
+        == 0.5
+    )
+
+
+def test_checks_split_staff_outages_and_take_out_the_night():
+    times = [f"2026-12-0{1 + h // 24}T{h % 24:02d}:00:00Z" for h in range(48)]
+    records = []
+    for h in range(48):
+        out = []
+        if 20 <= h < 32:  # 20:00 to 08:00: a fault overnight
+            out.append({"disruptedLiftUniqueIds": ["910GAAA-Lift-1"], "message": "faulty lift"})
+        if 10 <= h < 12:
+            out.append(
+                {
+                    "disruptedLiftUniqueIds": ["940GZZLUBBB-Lift-1"],
+                    "message": "due to unavailability of station staff",
+                }
+            )
+        records.append(out)
+    report = build(times, records, {}, critical=set())
+    checks = report["checks"]
+    assert checks["staff"]["n"] == 1 and checks["notStaff"]["n"] == 1
+    assert checks["notStaff"]["medianHours"] == 12
+    assert checks["notStaffOpenHours"]["medianHours"] == 7
+    assert 0 < checks["closedShareOfOutageHours"] < 1

@@ -27,6 +27,16 @@ proportional-hazards model of the three covariates (hazard ratios with 95% inter
 proportional-hazards check); and the same figures from Tube Alerter's 2026 study for
 comparison.
 
+Two checks on the overall figures (`checks`):
+
+- **Open hours only.** The tube is closed for about five hours a night, and an outage that runs
+  through the night counts those hours. Taking out every hour between 00:30 and 05:30 London
+  time (the Night Tube's Friday and Saturday services are ignored) gives each outage's length
+  in opening hours.
+- **Staffing.** Some entries are not a broken lift but a station without the staff to run it
+  ("unavailability of station staff"). Outages whose first message mentions staff are compared
+  with the rest.
+
     uv run python -m mind_the_step.lift_survival --log <data-branch> \\
         --topology ../data/tfl-station-topology/2026-10-20 \\
         --network ../apps/website/public/data/network.json \\
@@ -38,10 +48,12 @@ from __future__ import annotations
 import argparse
 import csv
 import json
+import re
 import sys
 from collections import Counter
-from datetime import datetime
+from datetime import datetime, timedelta
 from pathlib import Path
+from zoneinfo import ZoneInfo
 
 import numpy as np
 import pandas as pd
@@ -57,6 +69,10 @@ HORIZONS_HOURS = (24, 72, 168)
 CURVE_HOURS = 24 * 10
 # Tube Alerter (2026): 567 lifts, 201 stations, 80 days.
 TUBE_ALERTER = {"medianHours": 5.7, "meanHours": 30.8, "lifts": 567, "days": 80}
+# The tube's nightly closure, London time, for the open-hours check.
+LONDON = ZoneInfo("Europe/London")
+CLOSED_FROM, CLOSED_TO = (0, 30), (5, 30)
+STAFF = re.compile(r"\bstaff", re.IGNORECASE)
 
 
 def hours(a: str, b: str) -> float:
@@ -65,6 +81,37 @@ def hours(a: str, b: str) -> float:
 
 def _parse(ts: str) -> datetime:
     return datetime.fromisoformat(ts.replace("Z", "+00:00"))
+
+
+def closed_hours(start: datetime, end: datetime) -> float:
+    """Hours of [start, end] that fall in the tube's nightly closure, London time."""
+    total = 0.0
+    day = start.astimezone(LONDON).date() - timedelta(days=1)
+    while True:
+        opens = datetime(day.year, day.month, day.day, *CLOSED_FROM, tzinfo=LONDON)
+        if opens > end:
+            return total
+        closes = datetime(day.year, day.month, day.day, *CLOSED_TO, tzinfo=LONDON)
+        overlap = (min(end, closes) - max(start, opens)).total_seconds() / 3600
+        total += max(overlap, 0.0)
+        day += timedelta(days=1)
+
+
+def _bounds(times: list[str], first: int, last: int, observed: bool) -> tuple[datetime, datetime]:
+    """An outage's start and end, at the midpoints between the samples either side."""
+    t = [_parse(times[i]) for i in range(max(first - 1, 0), min(last + 2, len(times)))]
+    lo = 1 if first > 0 else 0
+    start = t[lo - 1] + (t[lo] - t[lo - 1]) / 2 if lo else t[0]
+    hi = lo + last - first
+    end = t[hi] + (t[hi + 1] - t[hi]) / 2 if observed else t[hi]
+    return start, end
+
+
+def _message(records: list[dict], lift: str) -> str:
+    for r in records:
+        if lift in (r.get("disruptedLiftUniqueIds") or []):
+            return r.get("message") or ""
+    return ""
 
 
 def outages(times: list[str], present: list[bool], max_gap: int = MAX_GAP_SAMPLES) -> list[dict]:
@@ -152,11 +199,14 @@ def build(
     for lift in every:
         station = station_of.get(lift, lift.rsplit("-Lift", 1)[0])
         for o in outages(times, [lift in s for s in out_sets]):
+            start, end = _bounds(times, o["first"], o["last"], o["observed"])
             rows.append(
                 {
                     "lift": lift,
                     "station": station,
                     **o,
+                    "closedHours": closed_hours(start, end),
+                    "staff": bool(STAFF.search(_message(records[o["first"]], lift))),
                     "singleLift": lifts_per_station.get(station, 1) == 1,
                     "cutsAccess": lift in critical,
                     "underground": station.startswith("940GZZLU"),
@@ -192,6 +242,25 @@ def build(
     covariates = ["singleLift", "cutsAccess", "underground"]
     cox_result, concordance, penalizer = fit_cox(usable, covariates)
     complete = usable[usable["observed"]]["hours"]
+    open_hours = (usable["hours"] - usable["closedHours"]).clip(lower=0.25)
+
+    def brief(summary: dict) -> dict:
+        return {k: summary[k] for k in ("n", "events", "medianHours", "stillOut")}
+
+    staff = usable["staff"]
+    not_staff = ~staff
+    checks = {
+        "closedHours": "00:30-05:30 London time",
+        "closedShareOfOutageHours": round(
+            float(usable["closedHours"].sum() / usable["hours"].sum()), 3
+        ),
+        "openHoursOnly": brief(km_summary(open_hours, usable["observed"])),
+        "staff": brief(km_summary(usable["hours"][staff], usable["observed"][staff])),
+        "notStaff": brief(km_summary(usable["hours"][not_staff], usable["observed"][not_staff])),
+        "notStaffOpenHours": brief(
+            km_summary(open_hours[not_staff], usable["observed"][not_staff])
+        ),
+    }
     return {
         "samples": len(times),
         "from": times[0],
@@ -217,6 +286,7 @@ def build(
         "concordance": concordance,
         "coxPenalizer": penalizer,
         "tubeAlerter": TUBE_ALERTER,
+        "checks": checks,
         # Which stations have the most outage-hours among their sole lifts, for the wall.
         "singleLiftStations": _single_lift_ranking(usable),
     }
@@ -303,6 +373,7 @@ def main(argv: list[str] | None = None) -> int:
     args.out.write_text(json.dumps(result, separators=(",", ":")) + "\n", encoding="utf-8")
     brief = {k: v for k, v in result.items() if k not in ("km", "singleLiftStations")}
     print(json.dumps(brief, indent=1), file=sys.stderr)
+    print("checks", json.dumps(result["checks"]), file=sys.stderr)
     for k, v in result["km"].items():
         print(k, {x: v[x] for x in ("n", "events", "medianHours", "stillOut")}, file=sys.stderr)
     print(result["singleLiftStations"][:5], file=sys.stderr)

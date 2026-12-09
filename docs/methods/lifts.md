@@ -70,10 +70,18 @@ These numbers grow with the log: the demo's deploy rebuilds `lifts.json` and `li
 - **Lifts that cut access, and single-lift stations, look faster to fix in the simple comparisons** (log-rank p = 0.0005 and 0.04). That difference disappears once mode is in the model: such lifts are mostly on the Underground. Mode is a confounder, and the wall states only the effect that survives it.
 - **The proportional-hazards assumption fails for the single-lift covariate** (p = 0.006). Its hazard ratio is an average over time, and with only 26 outages it should not be read further.
 
+### Two checks on "half last more than 6 hours" (log to 9 December 2026)
+
+Both are in `lift_survival.py` and rebuilt with the rest every morning (`checks` in `lift-survival.json`). Figures are from the log of 19 October – 9 December (3,525 samples, 592 usable outages), where the overall median is 7.1 hours and 28% are still under way after a day.
+
+- **Night hours.** The tube closes for about five hours a night, and an outage that runs through the night counts them, though no one is waiting for the lift then. Taking out every hour between 00:30 and 05:30 London time (ignoring the Night Tube on Friday and Saturday) removes 20% of all outage hours. The median falls from 7.1 to **6.0 hours of opening time**, and 24% are still under way a day later. The finding stands: half of all outages last more than six hours the tube is open.
+- **Staffing.** 100 outages are given as a station without staff to run the lift ("unavailability of station staff") rather than a fault. They are short: median **1.8 hours**, 7% still under way after a day, because they end when staff arrive. The other 492 last a median of **10.0 hours** (8.2 counting opening hours only), 32% still under way after a day. Staffing gaps pull the overall median down, not up: the long outages are the broken lifts.
+
 ## Limitations
 
 - **Three weeks so far**: 221 usable outages, fewer than the few hundred the plan hoped for. Group estimates (26 single-lift outages) are rough, and the figures move as the log grows.
 - **Gaps in sampling**: the logger runs on GitHub's scheduler, which sometimes delays a run (25 gaps over an hour, the longest under 5 hours). An outage spanning a gap is still one outage, but its start or end is less precise.
+- **Nightly closure** is 00:30–05:30 for every line and night; Friday and Saturday Night Tube services, and lines that close earlier, are not modelled.
 - **15-minute resolution**: an outage shorter than the gap between samples may be missed, and lengths are known to about 15 minutes.
 - **What the feed lists**: lifts out for planned works and long replacements (Canada Water until spring 2027) count alongside faults; the feed does not say which is which, except in its free text.
 - **Topology as of 20 October 2026**: a lift added or removed since would not be modelled.
