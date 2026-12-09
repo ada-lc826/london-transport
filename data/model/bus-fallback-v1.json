@@ -52,6 +52,22 @@
             "leaveOneDestinationBlockOut": 5.68
         }
     },
+    "standardSide": {
+        "rows": 3252,
+        "plannerJourneysNotTubeOnly": 0.361,
+        "residual": {
+            "mean": 1.14,
+            "median": 0.63
+        },
+        "leaveOneOriginOut": {
+            "folds": 12,
+            "mae": {
+                "tubeOnly": 3.8,
+                "constant": 3.83,
+                "lightgbm": 4.2
+            }
+        }
+    },
     "shap": [
         {
             "feature": "model_step_free",

@@ -57,3 +57,4 @@ S7 now uses the model. `whole_network_step_free` turns the index into an estimat
 - **Sample:** 12 origins and one departure time. Leave one origin out is the honest test, and with 12 folds its error estimate is itself uncertain.
 - **Ends are stations,** not neighbourhoods, so the model corrects station-to-station times. Applying it to S4's MSOA journeys would extrapolate.
 - **Bus service level** (frequency, routes) is not in the features, only stop locations.
+- **Step-free journeys only.** The same correction does not help standard journeys: they use buses and rail too (36%), but gain only 1.1 minutes over the tube model on average, and the corrected times are worse out of fold (4.2 minutes of error against 3.8 uncorrected; `standardSide` in the report). S7 therefore keeps the tube model's standard times.
